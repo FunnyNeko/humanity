@@ -209,6 +209,22 @@
     100%{opacity:1; transform:translate(-50%,-50%) rotate(-11deg) scale(1)} }
   @media (prefers-reduced-motion:reduce){
     .photo-seal.stamp{opacity:1; transform:translate(-50%,-50%) rotate(-11deg) scale(1)} }
+
+  /* === 互動作答：點選、選錯打叉 === */
+  .options li{ cursor:pointer; user-select:none; }
+  .options li:not(.wrong):not(.correct):hover{ border-color:var(--jade); }
+  .options li.wrong{ border-color:var(--seal); background:rgba(178,58,48,.05); color:#9a8f7f; }
+  .options li.wrong .key{ color:var(--seal); text-decoration:line-through; }
+  .options li.wrong::after{ content:"✕"; margin-left:auto; color:var(--seal); font-weight:900; font-size:1.2em; line-height:1; }
+  .options li.correct{ cursor:default; }
+  .photo{ cursor:pointer; }
+  .photo.wrong{ filter:grayscale(.5) brightness(.72); }
+  .photo-x{ position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) scale(.5);
+    width:clamp(54px,10vw,92px); height:clamp(54px,10vw,92px); border-radius:50%;
+    background:rgba(34,29,24,.72); color:#fff; display:flex; align-items:center; justify-content:center;
+    font-weight:900; font-size:clamp(30px,6vw,52px); line-height:1; opacity:0;
+    box-shadow:0 6px 16px -4px rgba(0,0,0,.5), 0 0 0 5px rgba(255,255,255,.5); }
+  .photo-x.show{ opacity:1; transform:translate(-50%,-50%) scale(1); transition:transform .25s cubic-bezier(.2,1.3,.4,1), opacity .2s; }
 </style>
 </head>
 <body>
@@ -329,11 +345,11 @@ function renderQuestion(){
   let opts = "";
   if(Q.imageOptions){
     opts = `<div class="photo-grid">${
-      Q.imageOptions.map((o,i)=>`<figure class="photo" data-i="${i}"><img src="${o.img}" alt="選項${i+1}"><span class="photo-seal" id="pseal${i}">${THUMB_SVG}</span></figure>`).join("")
+      Q.imageOptions.map((o,i)=>`<figure class="photo" data-i="${i}" onclick="pick(${i})"><img src="${o.img}" alt="選項${i+1}"><span class="photo-seal" id="pseal${i}">${THUMB_SVG}</span><span class="photo-x" id="px${i}">✕</span></figure>`).join("")
     }</div>`;
   } else if(Q.options){
     opts = `<ul class="options">${
-      Q.options.map((o,i)=>`<li data-i="${i}"><span class="key">${"ＡＢＣＤＥＦ"[i]}</span>${o}</li>`).join("")
+      Q.options.map((o,i)=>`<li data-i="${i}" onclick="pick(${i})"><span class="key">${"ＡＢＣＤＥＦ"[i]}</span>${o}</li>`).join("")
     }</ul>`;
   }
 
@@ -357,14 +373,28 @@ function renderQuestion(){
     <div class="controls">
       <button class="btn btn-ghost" onclick="prev()" ${idx===0?'disabled':''}>⟵ 上一題</button>
       <div class="right">
-        <span class="hint">空白鍵：揭曉／下一題</span>
+        <span class="hint">${(Q.options||Q.imageOptions)?"點選項作答，選錯打叉":"按空白鍵揭曉答案"}</span>
         <button class="btn btn-primary" id="mainBtn" onclick="reveal()">揭曉答案</button>
       </div>
     </div>`;
 }
 
-function reveal(){
-  if(revealed){ next(); return; }
+function pick(i){
+  if(revealed) return;
+  const Q = QUESTIONS[idx];
+  if(Q.correct==null) return;
+  if(i===Q.correct){ revealCorrect(); return; }
+  if(Q.imageOptions){
+    const fig = stage.querySelector(`.photo[data-i="${i}"]`);
+    if(fig){ fig.classList.add('wrong'); const x=document.getElementById('px'+i); if(x) x.classList.add('show'); }
+  } else {
+    const li = stage.querySelector(`.options li[data-i="${i}"]`);
+    if(li) li.classList.add('wrong');
+  }
+}
+
+function revealCorrect(){
+  if(revealed) return;
   revealed = true;
   const Q = QUESTIONS[idx];
   document.getElementById('answer').classList.add('show');
@@ -373,18 +403,24 @@ function reveal(){
       const fig = stage.querySelector(`.photo[data-i="${i}"]`);
       if(!fig) return;
       if(i===Q.correct){ fig.classList.add('correct'); const s=document.getElementById('pseal'+i); if(s) s.classList.add('stamp'); }
-      else { fig.classList.add('dim'); }
+      else if(!fig.classList.contains('wrong')){ fig.classList.add('dim'); }
     });
+  } else if(Q.options && Q.correct!=null){
+    const li = stage.querySelector(`.options li[data-i="${Q.correct}"]`);
+    if(li) li.classList.add('correct');
+    const seal = document.getElementById('seal');
+    if(seal) seal.classList.add('stamp');
   } else {
-    if(Q.options && Q.correct!=null){
-      const li = stage.querySelector(`.options li[data-i="${Q.correct}"]`);
-      if(li) li.classList.add('correct');
-    }
     const seal = document.getElementById('seal');
     if(seal) seal.classList.add('stamp');
   }
   const btn = document.getElementById('mainBtn');
   btn.textContent = idx === QUESTIONS.length-1 ? "完成 ✦" : "下一題 ⟶";
+}
+
+function reveal(){
+  if(revealed){ next(); return; }
+  revealCorrect();
 }
 
 function next(){ idx++; render(); window.scrollTo(0,0); }
